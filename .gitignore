@@ -8,3 +8,5 @@ runs/
 *.npz
 *.pt
 *.safetensors
+
+.venv-gpu/
