@@ -38,24 +38,28 @@ flowchart TD
 ```bash
 uv venv --python 3.13 .venv-gpu
 source .venv-gpu/bin/activate
-uv pip install --torch-backend cu130 -e '.[gpu,submit]'
+uv pip install --torch-backend cu130 -e '.[gpu]'
+python -m mmrag.reproduce
 ```
 
-В Colab с подходящим предустановленным CUDA-окружением можно установить пакет через `python -m pip install -e '.[gpu,submit]'`. Запускайте этапы последовательно, чтобы модели не делили память GPU.
+В Colab с подходящим предустановленным CUDA-окружением можно установить пакет через `python -m pip install -e '.[gpu]'` и выполнить ту же команду запуска. [Скрипт воспроизведения](src/mmrag/reproduce.py) последовательно строит индексы, оценивает страницы и фрагменты на GPU, объединяет ранги и проверяет формат выдачи. Промежуточные индексы и оценки сохраняются в `runs/`. Результаты записываются в `runs/regions/11/`.
+
+| Файл | Содержимое |
+|---|---|
+| `dev.jsonl` | Предсказания на dev |
+| `dev.metrics.json` | Метрики на dev в целом и по категориям |
+| `test.jsonl` | Проверенные предсказания для отправки |
+
+Тестовые метрики рассчитывает сервер конкурса по закрытой разметке. Локальный прогон проверяет формат test.
+
+Если оценки по целым страницам, визуальным блокам и фрагментам OCR уже сохранены в `runs/`, можно повторить ранжирование и оценку без CUDA.
 
 ```bash
-python -m mmrag.hybrid_index visual --batch-size 2
-python -m mmrag.hybrid_search visual --split both
-python -m mmrag.region_search crops --split both
-python -m mmrag.hybrid_index text --batch-size 4
-python -m mmrag.hybrid_search text --split both
-python -m mmrag.region_search chunks --split both
-python -m mmrag.rank --split both
-python -m mmrag.evaluate runs/regions/11/dev.jsonl
-python -m mmrag.submit runs/regions/11/test.jsonl --check
+uv pip install -e .
+python -m mmrag.reproduce --from-scores
 ```
 
-Промежуточные индексы и оценки сохраняются в `runs/`. Если оценки всех четырёх этапов уже есть, команда `python -m mmrag.rank --split both` собирает выдачу на CPU. Поле `page_ids` содержит уникальные номера страниц с нуля в порядке выдачи. Для проверки включённой отправки на CPU достаточно установить `uv pip install -e '.[submit]'` и выполнить `python -m mmrag.submit results/test.jsonl --check`. Для отправки скопируйте `.env.example` в `.env`, заполните параметры курса и запустите ту же команду без `--check`.
+Для отправки установите `uv pip install -e '.[submit]'`, скопируйте `.env.example` в `.env` и заполните параметры курса. Команда `python -m mmrag.submit runs/regions/11/test.jsonl` отправляет сгенерированный файл. Параметр `--check` запускает локальную проверку конкретного файла.
 
 ## Проверки
 
