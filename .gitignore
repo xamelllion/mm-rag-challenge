@@ -10,3 +10,7 @@ runs/
 *.safetensors
 
 .venv-gpu/
+
+*.egg-info/
+build/
+dist/

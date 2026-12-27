@@ -9,7 +9,7 @@ from pathlib import Path
 import torch
 from PIL import Image
 
-from challenge import read_jsonl
+from mmrag.challenge import read_jsonl
 
 ROOT = Path("runs/hybrid")
 MODELS = {

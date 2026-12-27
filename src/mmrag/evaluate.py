@@ -6,7 +6,7 @@ import math
 from collections import defaultdict
 from fractions import Fraction
 
-from challenge import page_catalog, read_jsonl, validate
+from mmrag.challenge import page_catalog, read_jsonl, validate
 
 
 def metrics(relevant, ranked):
@@ -62,7 +62,9 @@ def main():
     args = parser.parse_args()
     try:
         result = evaluate(
-            list(read_jsonl(args.questions)), read_jsonl(args.predictions), page_catalog(args.pages)
+            list(read_jsonl(args.questions)),
+            read_jsonl(args.predictions),
+            page_catalog(args.pages),
         )
     except (ValueError, OSError) as exc:
         parser.error(str(exc))

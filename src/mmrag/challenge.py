@@ -11,7 +11,7 @@ def read_jsonl(path):
                 row = json.loads(line)
             except ValueError as exc:
                 raise ValueError(f"{path}:{i}: некорректный JSON") from exc
-            if type(row) != dict:
+            if type(row) is not dict:
                 raise ValueError(f"{path}:{i}: ожидается объект")
             yield row
 
@@ -54,7 +54,9 @@ def validate(questions, predictions, catalog):
             or len(set(ids)) != k
             or not set(ids) <= allowed
         ):
-            raise ValueError(f"{key}: нужно {k} разных целых page_id из {expected[key]}")
+            raise ValueError(
+                f"{key}: нужно {k} разных целых page_id из {expected[key]}"
+            )
         result[key] = ids
     if missing := expected.keys() - result.keys():
         raise ValueError(f"Нет предсказаний для {sorted(missing)}")

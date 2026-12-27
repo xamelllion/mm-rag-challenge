@@ -1,11 +1,14 @@
 import re
 import unittest
+from contextlib import chdir
+from tempfile import TemporaryDirectory
 
 from PIL import Image
 
-from compare_regions import combine, prioritize
-from region_search import crop_block, page_max
-from semantic_chunks import merge, units
+from mmrag.challenge import read_jsonl, write_jsonl
+from mmrag.rank import OUT, ROOT, combine, prioritize, run
+from mmrag.region_search import crop_block, page_max
+from mmrag.semantic_chunks import merge, units
 
 
 class RegionTest(unittest.TestCase):
@@ -31,11 +34,11 @@ class RegionTest(unittest.TestCase):
         scores = {c: [2, 1, 0] for c in ("dense", "sparse", "colbert", "visual")}
         chunks = {c: [None] * 3 for c in ("dense", "sparse", "colbert")}
         ids = list(range(3))
-        self.assertEqual(combine("q", ids, scores, set(), False, chunks=chunks), ids)
+        self.assertEqual(combine("q", ids, scores, set(), {}, chunks), ids)
         scores["visual"] = [3, 0, 1]
         scores["dense"] = scores["sparse"] = scores["colbert"] = [1, 1, 1]
         self.assertEqual(
-            combine("q", ids, scores, set(), False, {"visual": [None, 5, 0]}),
+            combine("q", ids, scores, set(), {"visual": [None, 5, 0]}, {}),
             [1, 0, 2],
         )
 
@@ -53,3 +56,42 @@ class RegionTest(unittest.TestCase):
         parts = list(units(text, tokenizer))
         self.assertEqual(" ".join(part for part, _ in parts), text)
         self.assertTrue(all(length <= 128 for _, length in parts))
+
+    def test_rank_uses_cached_scores_by_question_and_checks_page_ids(self):
+        with TemporaryDirectory() as work, chdir(work):
+            write_jsonl(
+                "data/dev.jsonl",
+                [{"question_id": q, "question": q, "doc_id": "d"} for q in ["x", "y"]],
+            )
+            write_jsonl(
+                "data/pages.jsonl",
+                [{"doc_id": "d", "page_id": i, "blocks": []} for i in [0, 1]],
+            )
+            rows = [
+                {"question_id": q, "doc_id": "d", "pages": [0, 1]} for q in ["x", "y"]
+            ]
+            write_jsonl(
+                ROOT / "text/dev.scores.jsonl",
+                [
+                    dict(r, scores={c: [0, 0] for c in ("dense", "sparse", "colbert")})
+                    for r in rows
+                ],
+            )
+            visual = [
+                dict(r, scores={"visual": s})
+                for r, s in zip(rows, [[1, 0], [0, 1]], strict=True)
+            ]
+            write_jsonl(ROOT / "visual/dev.scores.jsonl", reversed(visual))
+            for channel in ("crops", "chunks"):
+                write_jsonl(
+                    OUT / channel / "dev.scores.jsonl",
+                    [dict(r, scores={}) for r in rows],
+                )
+            run("dev", "out.jsonl")
+            self.assertEqual(
+                [r["page_ids"] for r in read_jsonl("out.jsonl")], [[0, 1], [1, 0]]
+            )
+            visual[0]["pages"] = [1, 0]
+            write_jsonl(ROOT / "visual/dev.scores.jsonl", visual)
+            with self.assertRaisesRegex(ValueError, "Inconsistent visual scores"):
+                run("dev", "out.jsonl")

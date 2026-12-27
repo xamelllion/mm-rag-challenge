@@ -1,13 +1,10 @@
 import unittest
-from contextlib import chdir
-from tempfile import TemporaryDirectory
 
 import numpy as np
 import torch
 
-from challenge import read_jsonl, write_jsonl
-from hybrid_index import lexical_weights
-from hybrid_search import ROOT, fuse, maxsim, pack, predictions, ranks, score
+from mmrag.hybrid_index import lexical_weights
+from mmrag.hybrid_search import maxsim, pack, ranks, score
 
 
 class RetrievalTest(unittest.TestCase):
@@ -46,41 +43,7 @@ class RetrievalTest(unittest.TestCase):
             score({"vectors": query["vectors"]}, index), {"visual": [2.0, 1.0]}
         )
 
-    def test_rrf_average_ranks_and_tiebreak(self):
+    def test_average_ranks_and_invalid_scores(self):
         np.testing.assert_equal(ranks([0.0, 0.1, 0.0, 0.9]), [3.5, 2.0, 3.5, 1.0])
-        pages = [5, 4, 3, 2, 1, 0]
-        scores = {"dense": [1, 0, 0, 0, 0, 0], "visual": [0, 1, 0, 0, 0, 0]}
-        self.assertEqual(fuse(pages, scores, [1, 0, 0, 2]), [4, 5, 0, 1, 2])
-        self.assertEqual(fuse(pages, scores, [1, 0, 0, 0]), [5, 0, 1, 2, 3])
-        self.assertEqual(fuse([2, 0], {"dense": [1, 1]}, [1, 0, 0, 0]), [0, 2])
-
-    def test_reject_invalid_scores_and_weights(self):
         with self.assertRaises(ValueError):
-            ranks([0, float("nan")])
-        with self.assertRaises(ValueError):
-            fuse([0], {}, [0, 0, 0, 0])
-
-    def test_cached_fusion_uses_question_id_and_checks_document(self):
-        with TemporaryDirectory() as work, chdir(work):
-            questions = [{"question_id": q, "doc_id": "d"} for q in ["x", "y"]]
-            write_jsonl("data/dev.jsonl", questions)
-            write_jsonl(
-                "data/pages.jsonl", [{"doc_id": "d", "page_id": i} for i in [0, 1]]
-            )
-            text = [
-                dict(q, pages=[0, 1], ms=1, scores={"dense": [1, 0]}) for q in questions
-            ]
-            visual = [
-                dict(q, pages=[0, 1], ms=1, scores={"visual": s})
-                for q, s in zip(questions, [[1, 0], [0, 1]], strict=True)
-            ]
-            write_jsonl(ROOT / "text/dev.scores.jsonl", text)
-            write_jsonl(ROOT / "visual/dev.scores.jsonl", reversed(visual))
-            predictions("dev", [1, 0, 0, 3], 10, "out.jsonl")
-            self.assertEqual(
-                [r["page_ids"] for r in read_jsonl("out.jsonl")], [[0, 1], [1, 0]]
-            )
-            visual[0]["doc_id"] = "wrong"
-            write_jsonl(ROOT / "visual/dev.scores.jsonl", visual)
-            with self.assertRaisesRegex(ValueError, "Stale scores"):
-                predictions("dev", [1, 0, 0, 3], 10, "out.jsonl")
+            ranks([0.0, float("nan")])

@@ -1,4 +1,4 @@
-"""Score all pages of each requested document, then fuse saved scores with weighted RRF."""
+"""Score all pages of each requested document using a full-page index."""
 
 import argparse
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from challenge import page_catalog, read_jsonl, validate, write_jsonl
+from mmrag.challenge import page_catalog, read_jsonl, write_jsonl
 
 ROOT = Path("runs/hybrid")
 CHANNELS = ("dense", "sparse", "colbert", "visual")
@@ -58,7 +58,7 @@ def score(query, doc):
 def search(channel, splits):
     import torch
 
-    from hybrid_index import MODELS, check_vectors, encoder_for
+    from mmrag.hybrid_index import MODELS, check_vectors, encoder_for
 
     folder = ROOT / channel
     stats = json.loads((folder / "stats.json").read_text())
@@ -119,79 +119,12 @@ def ranks(scores):
     return (counts.cumsum() - (counts - 1) / 2)[inverse]
 
 
-def fuse(pages, scores, weights=DEFAULT_WEIGHTS, k=10):
-    if (
-        len(weights) != len(CHANNELS)
-        or not np.isfinite(weights).all()
-        or min(weights) < 0
-        or max(weights) == 0
-        or not math.isfinite(k)
-        or k < 0
-    ):
-        raise ValueError("Expected non-negative weights with positive sum and k >= 0")
-    combined = np.zeros(len(pages))
-    for channel, weight in zip(CHANNELS, weights):
-        if weight:
-            if len(scores[channel]) != len(pages):
-                raise ValueError(f"Incorrect score count: {channel}")
-            combined += weight / (k + ranks(scores[channel]))
-    best = np.lexsort((pages, -combined))[:5]
-    return [pages[i] for i in best]
-
-
-def predictions(split, weights, k, output):
-    questions = list(read_jsonl(f"data/{split}.jsonl"))
-    catalog = page_catalog()
-    cache = []
-    for channel, active in [("text", any(weights[:3])), ("visual", weights[3])]:
-        if active:
-            rows = read_jsonl(ROOT / channel / f"{split}.scores.jsonl")
-            cache.append({r["question_id"]: r for r in rows})
-    answers, times = [], []
-    for q in questions:
-        qid, doc = q["question_id"], q["doc_id"]
-        pages = sorted(catalog[doc])
-        scores, ms = {}, 0
-        for records in cache:
-            row = records[qid]
-            if row["doc_id"] != doc or row["pages"] != pages:
-                raise ValueError(f"Stale scores for {qid}")
-            scores.update(row["scores"])
-            ms += row["ms"]
-        start = time.perf_counter()
-        answers.append(
-            {"question_id": qid, "page_ids": fuse(pages, scores, weights, k)}
-        )
-        times.append(ms + 1000 * (time.perf_counter() - start))
-    validate(questions, answers, catalog)
-    write_jsonl(output, answers)
-    print(split, output, timings(times))
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["text", "visual", "fuse"])
+    parser.add_argument("channel", choices=["text", "visual"])
     parser.add_argument("--split", choices=["dev", "test", "both"], default="dev")
-    parser.add_argument(
-        "--weights",
-        type=float,
-        nargs=4,
-        default=DEFAULT_WEIGHTS,
-        metavar=tuple(c.upper() for c in CHANNELS),
-    )
-    parser.add_argument("--k", type=float, default=10)
-    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    splits = ["dev", "test"] if args.split == "both" else [args.split]
-    if args.action == "fuse":
-        if args.output and args.split == "both":
-            parser.error("--output requires a single split")
-        for split in splits:
-            predictions(
-                split, args.weights, args.k, args.output or Path(f"runs/{split}.jsonl")
-            )
-    else:
-        search(args.action, splits)
+    search(args.channel, ["dev", "test"] if args.split == "both" else [args.split])
 
 
 if __name__ == "__main__":

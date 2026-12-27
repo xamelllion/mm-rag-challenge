@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = ["httpx==0.28.1", "python-dotenv==1.2.4"]
-# ///
 """Отправка предсказаний на сервер курса. Модель и GPU для сдачи не нужны."""
 
 import argparse
@@ -11,15 +7,19 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 
-from challenge import page_catalog, read_jsonl, validate
+from mmrag.challenge import page_catalog, read_jsonl, validate
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("file", nargs="?", type=Path, default=Path("runs/test.jsonl"))
+    parser.add_argument(
+        "file", nargs="?", type=Path, default=Path("runs/regions/11/test.jsonl")
+    )
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--history", action="store_true", help="Мои попытки")
-    actions.add_argument("--check", action="store_true", help="Проверить локально без отправки")
+    actions.add_argument(
+        "--check", action="store_true", help="Проверить локально без отправки"
+    )
     args = parser.parse_args()
     payload = {}
     if not args.history:
@@ -43,7 +43,10 @@ def main():
     endpoint = "/history" if args.history else "/submit"
     try:
         response = httpx.post(
-            url + endpoint, json=payload, headers={"Authorization": f"Bearer {key}"}, timeout=30
+            url + endpoint,
+            json=payload,
+            headers={"Authorization": f"Bearer {key}"},
+            timeout=30,
         )
         response.raise_for_status()
         result = response.json()
@@ -56,7 +59,9 @@ def main():
             detail = "Проверьте ФИО, группу и формат файла."
         parser.exit(1, f"Ошибка сервера HTTP {error.response.status_code}. {detail}\n")
     except (httpx.RequestError, httpx.InvalidURL, ValueError):
-        parser.exit(1, "Сервер недоступен или вернул неверный ответ. Проверьте CHALLENGE_URL.\n")
+        parser.exit(
+            1, "Сервер недоступен или вернул неверный ответ. Проверьте CHALLENGE_URL.\n"
+        )
 
     if args.history:
         if not result:

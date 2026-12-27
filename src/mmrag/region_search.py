@@ -10,9 +10,9 @@ from pathlib import Path
 import torch
 from PIL import Image
 
-from challenge import read_jsonl, write_jsonl
-from hybrid_index import check_vectors, encoder_for
-from hybrid_search import pack, score
+from mmrag.challenge import read_jsonl, write_jsonl
+from mmrag.hybrid_index import check_vectors, encoder_for
+from mmrag.hybrid_search import pack, score
 
 DEST = Path("runs/regions")
 
@@ -53,7 +53,7 @@ def encode_regions(encoder, pages, kind, batch_size):
     if kind == "crops":
         items = sorted(images(pages), key=lambda r: r[1].width * r[1].height)
     else:
-        from semantic_chunks import chunks
+        from mmrag.semantic_chunks import chunks
 
         items = sorted(chunks(pages, encoder), key=lambda r: len(r[1]))
     rows = []
